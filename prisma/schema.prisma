@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  PM
+  SUBCONTRACTOR
+  VIEWER
+}
+
+enum ProjectStatus {
+  PRECONSTRUCTION
+  ACTIVE
+  ON_HOLD
+  COMPLETE
+}
+
+enum RFIStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+enum SubmittalStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  APPROVED_AS_NOTED
+  REVISE_RESUBMIT
+  REJECTED
+}
+
+enum PunchStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETE
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  passwordHash   String
+  role           Role      @default(VIEWER)
+  company        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  projectMemberships ProjectMember[]
+  rfisCreated        RFI[]           @relation("RFICreator")
+  rfisAssigned       RFI[]           @relation("RFIBallInCourt")
+  rfiResponses       RFIResponse[]
+  dailyLogs          DailyLog[]
+  submittalsCreated  Submittal[]     @relation("SubmittalCreator")
+  submittalsAssigned Submittal[]     @relation("SubmittalBallInCourt")
+  punchItems         PunchItem[]
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  address     String
+  client      String
+  status      ProjectStatus @default(ACTIVE)
+  budget      Decimal       @db.Decimal(12, 2)
+  startDate   DateTime
+  endDate     DateTime?
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  members     ProjectMember[]
+  rfis        RFI[]
+  dailyLogs   DailyLog[]
+  budgetLines BudgetLine[]
+  submittals  Submittal[]
+  punchItems  PunchItem[]
+  documents   Document[]
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  role      Role
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, userId])
+}
+
+model RFI {
+  id            String    @id @default(cuid())
+  number        Int
+  title         String
+  description   String
+  status        RFIStatus @default(OPEN)
+  dueDate       DateTime?
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId     String
+  creator       User      @relation("RFICreator", fields: [creatorId], references: [id])
+  creatorId     String
+  ballInCourt   User?     @relation("RFIBallInCourt", fields: [ballInCourtId], references: [id])
+  ballInCourtId String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  responses RFIResponse[]
+
+  @@unique([projectId, number])
+}
+
+model RFIResponse {
+  id        String   @id @default(cuid())
+  body      String
+  rfi       RFI      @relation(fields: [rfiId], references: [id], onDelete: Cascade)
+  rfiId     String
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String
+  createdAt DateTime @default(now())
+}
+
+model DailyLog {
+  id          String   @id @default(cuid())
+  date        DateTime @db.Date
+  weather     String?
+  temperature String?
+  manpower    Int      @default(0)
+  notes       String?
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  author      User     @relation(fields: [authorId], references: [id])
+  authorId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([projectId, date])
+}
+
+model BudgetLine {
+  id          String  @id @default(cuid())
+  costCode    String
+  description String
+  budgeted    Decimal @db.Decimal(12, 2)
+  committed   Decimal @default(0) @db.Decimal(12, 2)
+  actual      Decimal @default(0) @db.Decimal(12, 2)
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Submittal {
+  id            String          @id @default(cuid())
+  number        Int
+  title         String
+  description   String?
+  status        SubmittalStatus @default(PENDING)
+  dueDate       DateTime?
+  specSection   String?
+  project       Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId     String
+  creator       User            @relation("SubmittalCreator", fields: [creatorId], references: [id])
+  creatorId     String
+  ballInCourt   User?           @relation("SubmittalBallInCourt", fields: [ballInCourtId], references: [id])
+  ballInCourtId String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([projectId, number])
+}
+
+model PunchItem {
+  id          String      @id @default(cuid())
+  title       String
+  description String?
+  status      PunchStatus @default(OPEN)
+  location    String?
+  dueDate     DateTime?
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  assignee    User?       @relation(fields: [assigneeId], references: [id])
+  assigneeId  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  fileUrl     String
+  fileSize    Int?
+  mimeType    String?
+  version     Int      @default(1)
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  createdAt   DateTime @default(now())
+}
